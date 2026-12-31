@@ -291,7 +291,7 @@ static void ExecCommand(HWND hwnd, const char *raw)
     }
     if (lstrcmp(low, "ver") == 0) {
         PushLine("");
-        PushLine("MS-DOS Version 9.00 (2026) [Windows 3.1 2026 Source Build]");
+        PushLine("Neon DOS Version 1.00 (2026)");
         PushLine("");
         PushPrompt();
         Redraw();
@@ -299,7 +299,7 @@ static void ExecCommand(HWND hwnd, const char *raw)
     }
     if (lstrcmp(low, "help") == 0) {
         PushLine("");
-        PushLine("MS-DOS 9.00 (2026) Built-in Commands:");
+        PushLine("Neon DOS Version 1.00 Built-in Commands:");
         PushLine("  DIR, CD, CLS, VER, HELP, DATE, TIME, TYPE, ECHO");
         PushLine("  MD/MKDIR, RD/RMDIR, DEL, REN, SET, PATH, EXIT");
         PushLine("  [Up/Down] Command History  [Esc] Clear Line  [Ctrl+L] CLS");
@@ -383,7 +383,7 @@ static void ExecCommand(HWND hwnd, const char *raw)
             PushLine("PATH=C:\\DOS;C:\\WINDOWS;C:\\WINDOWS\\SYSTEM");
         }
         PushLine("COMSPEC=C:\\DOS\\COMMAND.COM");
-        PushLine("VER=9.00 (2026)");
+        PushLine("VER=Neon DOS 1.00");
         PushLine("");
         PushPrompt();
         Redraw();
@@ -584,8 +584,8 @@ long FAR PASCAL WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         getcwd(szCwd, sizeof(szCwd) - 1);
         strupr(szCwd);
         ClearConsole();
-        PushLine("Microsoft(R) MS-DOS(R) Version 9.00 (2026)");
-        PushLine("             (C)Copyright Microsoft Corp 1981-2026.");
+        PushLine("Neon DOS Version 1.00 (2026)");
+        PushLine("Based on MIT-licensed DOS 4.00 source.");
         PushLine("");
         PushPrompt();
         SetTimer(hwnd, ID_TIMER, 400, NULL);

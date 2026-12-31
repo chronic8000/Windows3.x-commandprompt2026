@@ -7,7 +7,7 @@ stock Windows 3.1, Windows 3.11, or Windows for Workgroups 3.11 PC.
 
 Features:
 - Seamless black console with classic #C0C0C0 silver-gray fixed text
-- MS-DOS 9.00 (2026) startup banner and built-in keyboard input
+- Neon DOS Version 1.00 startup banner and built-in keyboard input
 - Flicker-free cursor blinking and blank line between commands
 - 16-entry Up/Down command history (DOSKEY-style)
 - Modernized DIR (YYYY-MM-DD HH:MM, <DIR>, comma sizes, /W, /B)

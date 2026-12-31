@@ -185,7 +185,7 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             WS_CHILD | WS_VISIBLE | SS_LEFT,
             18, 14, 370, 20, hwnd, NULL, hInst, NULL);
         CreateWindow("STATIC",
-            "Installs the flicker-free MS-DOS console (CMD26.EXE) onto any Windows 3.1 or 3.11 system.",
+            "Installs the flicker-free Neon DOS Version 1.00 console (CMD26.EXE) onto any Windows 3.1 or 3.11 system.",
             WS_CHILD | WS_VISIBLE | SS_LEFT,
             18, 36, 370, 36, hwnd, NULL, hInst, NULL);
         CreateWindow("STATIC",

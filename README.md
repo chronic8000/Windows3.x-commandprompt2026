@@ -7,7 +7,7 @@ A standalone, flicker-free, Windows 11-style Command Prompt (`CMD26.EXE`) and na
 ## Features
 
 - **Seamless black console** with classic `#C0C0C0` silver-gray fixed-width text
-- **MS-DOS 9.00 (2026) startup banner** and built-in keyboard input (no separate Run box or buttons)
+- **Neon DOS Version 1.00 startup banner** and built-in keyboard input (no separate Run box or buttons)
 - **Flicker-free blinking cursor** and clean blank line spacing between commands
 - **16-entry DOSKEY-style command history** (`Up` / `Down` arrows)
 - **Modernized `DIR` command** with `YYYY-MM-DD HH:MM` timestamps, `<DIR>` alignment, right-aligned comma-separated file sizes, free disk space via `_dos_getdiskfree()`, wildcards (`*.exe`), `/W` (wide), and `/B` (bare)
@@ -59,5 +59,5 @@ rc -31 SETUP.EXE
 ## Notes & License
 
 - **This repository contains only the standalone Command Prompt 2026 and Setup Installer source code and built package** — no Windows 3.1 source code or proprietary system binaries are included.
-- Companion MS-DOS 9.00 (2026) command-line utilities in our separate OS build were derived from Microsoft's open-source MIT-licensed [MS-DOS v4.0](https://github.com/microsoft/MS-DOS/tree/main/v4.0) release.
+- Companion **Neon DOS Version 1.00** command-line utilities in our separate OS build were derived from Microsoft's open-source MIT-licensed [MS-DOS v4.0](https://github.com/microsoft/MS-DOS/tree/main/v4.0) release.
 - Licensed under the [MIT License](LICENSE).
