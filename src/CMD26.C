@@ -303,7 +303,7 @@ static void ExecCommand(HWND hwnd, const char *raw)
         PushLine("  DIR, CD, CLS, VER, HELP, DATE, TIME, TYPE, ECHO");
         PushLine("  MD/MKDIR, RD/RMDIR, DEL, REN, SET, PATH, EXIT");
         PushLine("  [Up/Down] Command History  [Esc] Clear Line  [Ctrl+L] CLS");
-        PushLine("C:\\DOS Utilities:");
+        PushLine("Neon DOS / C:\\NEONDOS Utilities:");
         PushLine("  ATTRIB, CHKDSK, COMMAND, COMP, DEBUG, EDLIN, FC, FIND");
         PushLine("  LABEL, MEM, MODE, MORE, SORT, TREE, XCOPY");
         PushLine("");
@@ -447,14 +447,31 @@ static void ExecCommand(HWND hwnd, const char *raw)
         return;
     }
 
-    /* Try launching real MS-DOS / Windows program with output redirected */
+    /* Try launching real DOS / Windows program with output redirected */
     {
         OFSTRUCT of;
         char runCmd[320];
+        char probe[64], word[32];
+        int wi = 0;
+        const char *cp = cmd;
         UINT r;
+
+        while (*cp && *cp != ' ' && *cp != '\t' && wi < 12) word[wi++] = *cp++;
+        word[wi] = '\0';
+
         OpenFile(szOutFile, &of, OF_DELETE);
-        /* Build: COMMAND.COM /C <cmd> > C:\WINDOWS\CMD26.OUT */
-        wsprintf(runCmd, "COMMAND.COM /C %s > %s", (LPSTR)cmd, (LPSTR)szOutFile);
+
+        /* Prefer optional C:\NEONDOS\ utility if installed */
+        wsprintf(probe, "C:\\NEONDOS\\%s.EXE", (LPSTR)word);
+        if (OpenFile(probe, &of, OF_EXIST) == HFILE_ERROR) {
+            wsprintf(probe, "C:\\NEONDOS\\%s.COM", (LPSTR)word);
+            if (OpenFile(probe, &of, OF_EXIST) == HFILE_ERROR) probe[0] = '\0';
+        }
+        if (probe[0]) {
+            wsprintf(runCmd, "COMMAND.COM /C C:\\NEONDOS\\%s > %s", (LPSTR)cmd, (LPSTR)szOutFile);
+        } else {
+            wsprintf(runCmd, "COMMAND.COM /C %s > %s", (LPSTR)cmd, (LPSTR)szOutFile);
+        }
         r = WinExec(runCmd, SW_HIDE);
         if (r >= 32) {
             bWaiting = 1;

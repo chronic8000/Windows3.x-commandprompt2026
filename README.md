@@ -12,7 +12,8 @@ A standalone, flicker-free, Windows 11-style Command Prompt (`CMD26.EXE`) and na
 - **16-entry DOSKEY-style command history** (`Up` / `Down` arrows)
 - **Modernized `DIR` command** with `YYYY-MM-DD HH:MM` timestamps, `<DIR>` alignment, right-aligned comma-separated file sizes, free disk space via `_dos_getdiskfree()`, wildcards (`*.exe`), `/W` (wide), and `/B` (bare)
 - **Built-in commands:** `DIR`, `CD`, `CLS`, `VER`, `HELP`, `DATE`, `TIME`, `TYPE`, `ECHO`, `MD`/`MKDIR`, `RD`/`RMDIR`, `DEL`/`ERASE`, `SET`/`PATH`, `EXIT`
-- **External command fallback** via `COMMAND.COM` (auto-detects your Windows directory with `GetWindowsDirectory()`)
+- **Optional `C:\NEONDOS\` utility bundle:** Includes 16 MIT-licensed DOS 4.0-derived utilities (`ATTRIB`, `CHKDSK`, `COMMAND`, `COMP`, `DEBUG`, `EDLIN`, `FC`, `FIND`, `LABEL`, `MEM`, `MODE`, `MORE`, `SORT`, `TREE`, `XCOPY`) installed to a separate `C:\NEONDOS\` folder so they never overwrite your existing `C:\DOS\` files. *(Note: On MS-DOS 5.0 / 6.22, use `SETVER` if a utility reports `Incorrect DOS version`.)*
+- **External command fallback** via `COMMAND.COM` (auto-detects your Windows directory with `GetWindowsDirectory()` and prefers `C:\NEONDOS\` when installed)
 - **Zero extra DLL dependencies** — links only against standard Win16 `KRNL286`/`GDI`/`USER` (`libw slibcew`)
 
 | Setup Installer | Modernized `DIR` |

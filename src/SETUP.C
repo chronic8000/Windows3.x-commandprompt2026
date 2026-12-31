@@ -5,20 +5,45 @@
  */
 #include <windows.h>
 #include <dde.h>
+#include <direct.h>
 #include <string.h>
 
 #define ID_INSTALL   101
 #define ID_CANCEL    102
 #define ID_PATH      103
-#define ID_CHK_ICON  104
+#define ID_CHK_TOOLS 104
 #define ID_CHK_RUN   105
 
 static HWND hMain = NULL;
 static HWND hEditPath = NULL;
+static HWND hChkTools = NULL;
 static HWND hChkRun = NULL;
 static HWND hBtnInstall = NULL;
 static char szSrcDir[144] = "";
 static char szDestDir[144] = "";
+
+static const char *gNeonTools[] = {
+    "ATTRIB.EXE", "CHKDSK.COM", "CHKDSK.EXE", "COMMAND.COM",
+    "COMP.COM",   "DEBUG.COM",  "EDLIN.COM",  "FC.EXE",
+    "FIND.EXE",   "LABEL.COM",  "MEM.EXE",    "MODE.COM",
+    "MORE.COM",   "SORT.EXE",   "TREE.COM",   "XCOPY.EXE",
+    NULL
+};
+
+static int CopyFileWin16(const char *src, const char *dst);
+
+static int InstallNeonTools(void)
+{
+    char src[192], dst[192];
+    int i, copied = 0;
+    mkdir("C:\\NEONDOS");
+    for (i = 0; gNeonTools[i] != NULL; i++) {
+        wsprintf(src, "%sNEONDOS\\%s", (LPSTR)szSrcDir, (LPSTR)gNeonTools[i]);
+        wsprintf(dst, "C:\\NEONDOS\\%s", (LPSTR)gNeonTools[i]);
+        if (CopyFileWin16(src, dst)) copied++;
+    }
+    return copied;
+}
 
 static int CopyFileWin16(const char *src, const char *dst)
 {
@@ -154,6 +179,19 @@ static void DoInstall(HINSTANCE hInst)
     }
 
     runNow = (SendMessage(hChkRun, BM_GETCHECK, 0, 0) == 1);
+    if (SendMessage(hChkTools, BM_GETCHECK, 0, 0) == 1) {
+        int nCopied = InstallNeonTools();
+        if (nCopied > 0) {
+            wsprintf(msg,
+                "Installed %d Neon DOS 1.00 utilities to C:\\NEONDOS\\.\n\nNote: These are classic DOS 4.0-based tools kept in a separate folder so they will not overwrite your C:\\DOS\\ files. On MS-DOS 5.0 / 6.22, use SETVER if a utility reports 'Incorrect DOS version'.",
+                nCopied);
+            MessageBox(hMain, msg, "Neon DOS Tools Installed", MB_ICONINFORMATION | MB_OK);
+        } else {
+            MessageBox(hMain,
+                "No files were found in the NEONDOS subfolder next to SETUP.EXE. Skipping optional tools.",
+                "Optional Tools Skipped", MB_ICONINFORMATION | MB_OK);
+        }
+    }
 
     wsprintf(msg,
         "Command Prompt 2026 was installed successfully!\n\nInstalled to: %s\n\nWould you like to create an icon for Command Prompt 2026 in Program Manager?",
@@ -197,18 +235,24 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL,
             18, 98, 368, 24, hwnd, (HMENU)ID_PATH, hInst, NULL);
 
+        hChkTools = CreateWindow("BUTTON",
+            "Install optional Neon DOS 1.00 tools to C:\\NEONDOS\\",
+            WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
+            18, 132, 360, 20, hwnd, (HMENU)ID_CHK_TOOLS, hInst, NULL);
+        SendMessage(hChkTools, BM_SETCHECK, 1, 0);
+
         hChkRun = CreateWindow("BUTTON",
             "Launch Command Prompt 2026 after setup",
             WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-            18, 138, 300, 20, hwnd, (HMENU)ID_CHK_RUN, hInst, NULL);
+            18, 156, 300, 20, hwnd, (HMENU)ID_CHK_RUN, hInst, NULL);
         SendMessage(hChkRun, BM_SETCHECK, 1, 0);
 
         hBtnInstall = CreateWindow("BUTTON", "&Install",
             WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
-            112, 182, 88, 28, hwnd, (HMENU)ID_INSTALL, hInst, NULL);
+            112, 190, 88, 28, hwnd, (HMENU)ID_INSTALL, hInst, NULL);
         CreateWindow("BUTTON", "&Cancel",
             WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-            212, 182, 88, 28, hwnd, (HMENU)ID_CANCEL, hInst, NULL);
+            212, 190, 88, 28, hwnd, (HMENU)ID_CANCEL, hInst, NULL);
         return 0;
 
     case WM_COMMAND:
