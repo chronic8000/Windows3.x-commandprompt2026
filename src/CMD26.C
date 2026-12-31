@@ -31,6 +31,113 @@ static int   nCurX = 4, nCurY = 4;
 static int   bCaretOn = 1;
 static int   bWaiting = 0;
 static int   nWaitTicks = 0;
+static int   nScrollOff = 0;
+static COLORREF cBgCol = RGB(0, 0, 0);
+static COLORREF cFgCol = RGB(192, 192, 192);
+static char  szTabBase[64] = "";
+static char  szTabPrefix[LINE_MAX] = "";
+static int   nTabIdx = 0;
+
+static COLORREF DosColor(char ch)
+{
+    static const COLORREF pal[16] = {
+        RGB(0,0,0),       RGB(0,0,128),     RGB(0,128,0),     RGB(0,128,128),
+        RGB(128,0,0),     RGB(128,0,128),   RGB(128,128,0),   RGB(192,192,192),
+        RGB(128,128,128), RGB(0,0,255),     RGB(0,255,0),     RGB(0,255,255),
+        RGB(255,0,0),     RGB(255,0,255),   RGB(255,255,0),   RGB(255,255,255)
+    };
+    if (ch >= '0' && ch <= '9') return pal[ch - '0'];
+    if (ch >= 'a' && ch <= 'f') return pal[10 + ch - 'a'];
+    if (ch >= 'A' && ch <= 'F') return pal[10 + ch - 'A'];
+    return pal[7];
+}
+
+static void UpdateWinTitle(void)
+{
+    char t[160];
+    if (hMain) {
+        wsprintf(t, "Command Prompt - %s", (LPSTR)szCwd);
+        SetWindowText(hMain, t);
+    }
+}
+
+static void DoTabComplete(void)
+{
+    struct find_t ft;
+    int lastSpace = -1, i, match = 0, total = 0;
+    char prefix[64], pat[80], chosen[64];
+
+    chosen[0] = '\0';
+    for (i = 0; szLine[i]; i++) {
+        if (szLine[i] == ' ' || szLine[i] == '\t') lastSpace = i;
+    }
+
+    if (szTabBase[0] == '\0') {
+        if (lastSpace >= 0) {
+            memcpy(szTabPrefix, szLine, lastSpace + 1);
+            szTabPrefix[lastSpace + 1] = '\0';
+            lstrcpy(szTabBase, szLine + lastSpace + 1);
+        } else {
+            szTabPrefix[0] = '\0';
+            lstrcpy(szTabBase, szLine);
+        }
+        nTabIdx = 0;
+    }
+
+    lstrcpy(prefix, szTabBase);
+    wsprintf(pat, "%s*", (LPSTR)prefix);
+
+    /* Count matches */
+    if (_dos_findfirst(pat, _A_NORMAL | _A_SUBDIR | _A_RDONLY, &ft) == 0) {
+        do {
+            if (lstrcmp(ft.name, ".") == 0 || lstrcmp(ft.name, "..") == 0) continue;
+            total++;
+        } while (_dos_findnext(&ft) == 0);
+    }
+    if (total == 0) return;
+
+    if (nTabIdx >= total) nTabIdx = 0;
+    match = 0;
+    if (_dos_findfirst(pat, _A_NORMAL | _A_SUBDIR | _A_RDONLY, &ft) == 0) {
+        do {
+            if (lstrcmp(ft.name, ".") == 0 || lstrcmp(ft.name, "..") == 0) continue;
+            if (match == nTabIdx) {
+                lstrcpy(chosen, ft.name);
+                break;
+            }
+            match++;
+        } while (_dos_findnext(&ft) == 0);
+    }
+    if (chosen[0]) {
+        wsprintf(szLine, "%s%s", (LPSTR)szTabPrefix, (LPSTR)chosen);
+        nLineLen = lstrlen(szLine);
+        nTabIdx++;
+    }
+}
+
+static void PasteClipboard(HWND hwnd)
+{
+    HGLOBAL hMem;
+    LPSTR lp;
+    int i;
+    if (!OpenClipboard(hwnd)) return;
+    hMem = GetClipboardData(CF_TEXT);
+    if (hMem) {
+        lp = (LPSTR)GlobalLock(hMem);
+        if (lp) {
+            for (i = 0; lp[i] && nLineLen < LINE_MAX - 1; i++) {
+                char c = lp[i];
+                if (c == '\r' || c == '\n') break;
+                if ((unsigned char)c >= 32) {
+                    szLine[nLineLen++] = c;
+                    szLine[nLineLen] = '\0';
+                }
+            }
+            GlobalUnlock(hMem);
+        }
+    }
+    CloseClipboard();
+}
 
 static void PushStr(const char *s)
 {
@@ -55,8 +162,11 @@ static void PushLine(const char *s)
 
 static void PushPrompt(void)
 {
+    nScrollOff = 0;
+    szTabBase[0] = '\0';
     PushStr(szCwd);
     PushStr(">");
+    UpdateWinTitle();
 }
 
 static void DrawCursorOnly(HWND hwnd, int show)
@@ -64,14 +174,14 @@ static void DrawCursorOnly(HWND hwnd, int show)
     HDC hdc;
     RECT crc;
     HBRUSH hBr;
-    if (!hwnd) return;
+    if (!hwnd || nScrollOff > 0) return;
     hdc = GetDC(hwnd);
     if (!hdc) return;
     crc.left = nCurX;
     crc.top = nCurY + nCharH - 4;
     crc.right = nCurX + nCharW;
     crc.bottom = nCurY + nCharH - 2;
-    hBr = CreateSolidBrush(show ? RGB(192, 192, 192) : RGB(0, 0, 0));
+    hBr = CreateSolidBrush(show ? cFgCol : cBgCol);
     FillRect(hdc, &crc, hBr);
     DeleteObject(hBr);
     ReleaseDC(hwnd, hdc);
@@ -261,6 +371,8 @@ static void DoDirCommand(const char *args)
     }
 }
 
+static void ExecExternal(const char *cmd);
+
 static void ExecCommand(HWND hwnd, const char *raw)
 {
     char cmd[LINE_MAX], low[LINE_MAX], out[256];
@@ -279,8 +391,79 @@ static void ExecCommand(HWND hwnd, const char *raw)
         Redraw();
         return;
     }
-    if (lstrcmp(low, "cls") == 0) {
+    if (lstrcmp(low, "cls") == 0 || lstrcmp(low, "clear") == 0) {
         ClearConsole();
+        PushPrompt();
+        Redraw();
+        return;
+    }
+    if (lstrcmp(low, "pwd") == 0) {
+        PushLine("");
+        PushLine(szCwd);
+        PushLine("");
+        PushPrompt();
+        Redraw();
+        return;
+    }
+    if (lstrcmp(low, "sysinfo") == 0 || lstrcmp(low, "uname") == 0) {
+        DWORD wf = GetWinFlags();
+        DWORD freeKB = GetFreeSpace(0) / 1024UL;
+        PushLine("");
+        PushLine("Neon DOS Version 1.00 (2026)  |  Neon Windows 2026");
+        wsprintf(out, "Mode: %s", (LPSTR)((wf & WF_ENHANCED) ? "386 Enhanced (KRNL386 + WIN386)" : "Standard (KRNL286)"));
+        PushLine(out);
+        wsprintf(out, "Display: %dx%d  |  Free Memory: %lu KB",
+                 GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), freeKB);
+        PushLine(out);
+        PushLine("");
+        PushPrompt();
+        Redraw();
+        return;
+    }
+    if (lstrcmp(low, "color") == 0) {
+        cBgCol = RGB(0, 0, 0);
+        cFgCol = RGB(192, 192, 192);
+        PushPrompt();
+        Redraw();
+        return;
+    }
+    if (_fstrncmp(low, "color ", 6) == 0) {
+        const char *arg = cmd + 6;
+        while (*arg == ' ') arg++;
+        if (arg[0] && arg[1]) {
+            cBgCol = DosColor(arg[0]);
+            cFgCol = DosColor(arg[1]);
+        } else if (arg[0]) {
+            cFgCol = DosColor(arg[0]);
+        }
+        PushPrompt();
+        Redraw();
+        return;
+    }
+    if (lstrcmp(low, "ls") == 0 || lstrcmp(low, "ll") == 0) {
+        ExecCommand(hwnd, "dir");
+        return;
+    }
+    if (_fstrncmp(low, "cat ", 4) == 0) {
+        wsprintf(out, "type %s", (LPSTR)(cmd + 4));
+        ExecCommand(hwnd, out);
+        return;
+    }
+    if (_fstrncmp(low, "rm ", 3) == 0) {
+        wsprintf(out, "del %s", (LPSTR)(cmd + 3));
+        ExecCommand(hwnd, out);
+        return;
+    }
+    if (_fstrncmp(low, "touch ", 6) == 0) {
+        OFSTRUCT of;
+        HFILE hf;
+        const char *arg = cmd + 6;
+        while (*arg == ' ') arg++;
+        hf = OpenFile(arg, &of, OF_EXIST);
+        if (hf == HFILE_ERROR) {
+            hf = OpenFile(arg, &of, OF_CREATE | OF_WRITE);
+            if (hf != HFILE_ERROR) _lclose(hf);
+        }
         PushPrompt();
         Redraw();
         return;
@@ -447,48 +630,164 @@ static void ExecCommand(HWND hwnd, const char *raw)
         return;
     }
 
-    /* Try launching real DOS / Windows program with output redirected */
-    {
-        OFSTRUCT of;
-        char runCmd[320];
-        char probe[64], word[32];
-        int wi = 0;
-        const char *cp = cmd;
-        UINT r;
+    ExecExternal(cmd);
+}
 
-        while (*cp && *cp != ' ' && *cp != '\t' && wi < 12) word[wi++] = *cp++;
-        word[wi] = '\0';
+static int FileExistsExact(const char *path)
+{
+    OFSTRUCT of;
+    return (OpenFile(path, &of, OF_EXIST) != HFILE_ERROR);
+}
 
-        OpenFile(szOutFile, &of, OF_DELETE);
+/* Return 1 if path is a Windows 16-bit NE executable (so we NEVER spawn COMMAND.COM!) */
+static int IsWin16NE(const char *path)
+{
+    OFSTRUCT of;
+    HFILE hf;
+    BYTE mz[0x40];
+    WORD neOff;
+    BYTE sig[2];
 
-        /* Prefer optional C:\NEONDOS\ utility if installed */
-        wsprintf(probe, "C:\\NEONDOS\\%s.EXE", (LPSTR)word);
-        if (OpenFile(probe, &of, OF_EXIST) == HFILE_ERROR) {
-            wsprintf(probe, "C:\\NEONDOS\\%s.COM", (LPSTR)word);
-            if (OpenFile(probe, &of, OF_EXIST) == HFILE_ERROR) probe[0] = '\0';
-        }
-        if (probe[0]) {
-            wsprintf(runCmd, "COMMAND.COM /C C:\\NEONDOS\\%s > %s", (LPSTR)cmd, (LPSTR)szOutFile);
-        } else {
-            wsprintf(runCmd, "COMMAND.COM /C %s > %s", (LPSTR)cmd, (LPSTR)szOutFile);
-        }
-        r = WinExec(runCmd, SW_HIDE);
-        if (r >= 32) {
-            bWaiting = 1;
-            nWaitTicks = 0;
-            Redraw();
-            return;
-        }
-        /* Fallback: launch directly (e.g. Win16 EXE) */
-        r = WinExec(cmd, SW_SHOWNORMAL);
-        if (r < 32) {
-            wsprintf(out, "'%s' is not recognized as an internal or external command.", (LPSTR)cmd);
-            PushLine(out);
+    hf = OpenFile(path, &of, OF_READ | OF_SHARE_DENY_NONE);
+    if (hf == HFILE_ERROR) return 0;
+    if (_lread(hf, mz, sizeof(mz)) != sizeof(mz) || mz[0] != 'M' || mz[1] != 'Z') {
+        _lclose(hf);
+        return 0;
+    }
+    neOff = *(WORD *)(mz + 0x3C);
+    if (neOff < 0x40) {
+        _lclose(hf);
+        return 0;
+    }
+    _llseek(hf, (LONG)neOff, 0);
+    sig[0] = sig[1] = 0;
+    _lread(hf, sig, 2);
+    _lclose(hf);
+    return (sig[0] == 'N' && sig[1] == 'E');
+}
+
+/* Search current dir + C:\NEONDOS + PATH + C:\WINDOWS for .COM/.EXE/.BAT */
+static int FindCommandPath(const char *word, char *outPath)
+{
+    static const char *exts[4] = { "", ".COM", ".EXE", ".BAT" };
+    char searchDirs[12][80];
+    int nDirs = 0, d, e, hasExt = 0, i;
+    const char *pEnv;
+    char winDir[80];
+
+    for (i = 0; word[i]; i++) {
+        if (word[i] == '.') hasExt = 1;
+    }
+
+    /* If user gave an explicit path (contains \ or :), check it directly */
+    for (i = 0; word[i]; i++) {
+        if (word[i] == '\\' || word[i] == '/' || word[i] == ':') {
+            for (e = (hasExt ? 0 : 1); e < (hasExt ? 1 : 4); e++) {
+                wsprintf(outPath, "%s%s", (LPSTR)word, (LPSTR)exts[e]);
+                if (FileExistsExact(outPath)) return 1;
+            }
+            return 0;
         }
     }
+
+    /* Current directory first */
+    searchDirs[nDirs++][0] = '\0';
+    /* Prefer C:\NEONDOS\ */
+    lstrcpy(searchDirs[nDirs++], "C:\\NEONDOS\\");
+    /* Windows directory */
+    if (GetWindowsDirectory(winDir, sizeof(winDir) - 2) > 0) {
+        int wl = lstrlen(winDir);
+        if (wl > 0 && winDir[wl - 1] != '\\') {
+            winDir[wl] = '\\'; winDir[wl + 1] = '\0';
+        }
+        lstrcpy(searchDirs[nDirs++], winDir);
+    }
+    /* Parse PATH environment variable */
+    pEnv = getenv("PATH");
+    if (pEnv) {
+        while (*pEnv && nDirs < 11) {
+            int j = 0;
+            while (*pEnv && *pEnv != ';' && j < 76) {
+                searchDirs[nDirs][j++] = *pEnv++;
+            }
+            if (*pEnv == ';') pEnv++;
+            if (j > 0) {
+                if (searchDirs[nDirs][j - 1] != '\\') searchDirs[nDirs][j++] = '\\';
+                searchDirs[nDirs][j] = '\0';
+                nDirs++;
+            }
+        }
+    }
+    if (nDirs < 12) lstrcpy(searchDirs[nDirs++], "C:\\DOS\\");
+
+    for (d = 0; d < nDirs; d++) {
+        for (e = (hasExt ? 0 : 1); e < (hasExt ? 1 : 4); e++) {
+            wsprintf(outPath, "%s%s%s", (LPSTR)searchDirs[d], (LPSTR)word, (LPSTR)exts[e]);
+            if (FileExistsExact(outPath)) return 1;
+        }
+    }
+    return 0;
+}
+
+static void ExecExternal(const char *cmd)
+{
+    OFSTRUCT of;
+    char word[64], found[144], runCmd[320];
+    const char *cp = cmd;
+    const char *args = "";
+    int wi = 0;
+    UINT r;
+
+    while (*cp && *cp != ' ' && *cp != '\t' && wi < 62) word[wi++] = *cp++;
+    word[wi] = '\0';
+    while (*cp == ' ' || *cp == '\t') cp++;
+    args = cp;
+
+    if (!FindCommandPath(word, found)) {
+        PushLine("Bad command or file name");
+        PushLine("");
+        PushPrompt();
+        Redraw();
+        return;
+    }
+
+    /* Windows GUI app? Launch directly — ZERO DOS box or screen flicker! */
+    if (IsWin16NE(found)) {
+        if (args[0]) wsprintf(runCmd, "%s %s", (LPSTR)found, (LPSTR)args);
+        else lstrcpy(runCmd, found);
+        r = WinExec(runCmd, SW_SHOWNORMAL);
+        if (r < 32) {
+            PushLine("Bad command or file name");
+        }
+        PushLine("");
+        PushPrompt();
+        Redraw();
+        return;
+    }
+
+    /* Real DOS .COM/.EXE/.BAT -> run with stdout redirected */
+    OpenFile(szOutFile, &of, OF_DELETE);
+    if (args[0])
+        wsprintf(runCmd, "COMMAND.COM /C %s %s > %s", (LPSTR)found, (LPSTR)args, (LPSTR)szOutFile);
+    else
+        wsprintf(runCmd, "COMMAND.COM /C %s > %s", (LPSTR)found, (LPSTR)szOutFile);
+    r = WinExec(runCmd, SW_HIDE);
+    if (r >= 32) {
+        bWaiting = 1;
+        nWaitTicks = 0;
+        Redraw();
+        return;
+    }
+    PushLine("Bad command or file name");
     PushLine("");
     PushPrompt();
     Redraw();
+}
+
+static void ExecExternal_unused(const char *cmd, char *out)
+{
+    /* kept empty only to anchor edit cleanly */
+    (void)cmd; (void)out;
 }
 
 static void PaintConsole(HWND hwnd, HDC hdc)
@@ -501,12 +800,12 @@ static void PaintConsole(HWND hwnd, HDC hdc)
     int fullLen;
 
     GetClientRect(hwnd, &rc);
-    hBg = CreateSolidBrush(RGB(0, 0, 0));
+    hBg = CreateSolidBrush(cBgCol);
 
     hOld = (HFONT)SelectObject(hdc, hFont ? hFont : GetStockObject(OEM_FIXED_FONT));
     SetBkMode(hdc, OPAQUE);
-    SetBkColor(hdc, RGB(0, 0, 0));
-    SetTextColor(hdc, RGB(192, 192, 192));  /* Classic #C0C0C0 DOS / Win11 cmd silver */
+    SetBkColor(hdc, cBgCol);
+    SetTextColor(hdc, cFgCol);
 
     lstrcpy(full, szBuf);
     lstrcat(full, szLine);
@@ -519,7 +818,9 @@ static void PaintConsole(HWND hwnd, HDC hdc)
 
     maxLines = (rc.bottom - 8) / nCharH;
     if (maxLines < 1) maxLines = 1;
-    startLine = (totalLines > maxLines) ? (totalLines - maxLines) : 0;
+    if (nScrollOff > totalLines - maxLines) nScrollOff = totalLines - maxLines;
+    if (nScrollOff < 0) nScrollOff = 0;
+    startLine = (totalLines > maxLines) ? (totalLines - maxLines - nScrollOff) : 0;
 
     /* Clear small left/top margins once */
     {
@@ -567,9 +868,9 @@ static void PaintConsole(HWND hwnd, HDC hdc)
     nCurY = cy;
 
     /* Classic blinking underscore cursor */
-    if (bCaretOn && !bWaiting) {
+    if (bCaretOn && !bWaiting && nScrollOff == 0) {
         RECT crc;
-        HBRUSH hCur = CreateSolidBrush(RGB(192, 192, 192));
+        HBRUSH hCur = CreateSolidBrush(cFgCol);
         crc.left = cx;
         crc.top = cy + nCharH - 4;
         crc.right = cx + nCharW;
@@ -641,6 +942,23 @@ long FAR PASCAL WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             nLineLen = lstrlen(szLine);
             Redraw();
             return 0;
+        } else if (wp == VK_PRIOR) {  /* PgUp scrollback */
+            nScrollOff += 8;
+            Redraw();
+            return 0;
+        } else if (wp == VK_NEXT) {   /* PgDn scrollback */
+            nScrollOff -= 8;
+            if (nScrollOff < 0) nScrollOff = 0;
+            Redraw();
+            return 0;
+        } else if (wp == VK_END && (GetKeyState(VK_CONTROL) & 0x8000)) {
+            nScrollOff = 0;
+            Redraw();
+            return 0;
+        } else if (wp == VK_HOME && (GetKeyState(VK_CONTROL) & 0x8000)) {
+            nScrollOff = 500;
+            Redraw();
+            return 0;
         }
         return 0;
     }
@@ -648,6 +966,28 @@ long FAR PASCAL WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         unsigned char ch = (unsigned char)wp;
         if (bWaiting) return 0;
         DrawCursorOnly(hwnd, 0);
+        if (ch == 9) {  /* Tab completion! */
+            DoTabComplete();
+            Redraw();
+            return 0;
+        }
+        if (ch == 3) {  /* Ctrl+C cancels line */
+            PushLine(szLine);
+            PushLine("^C");
+            szLine[0] = '\0';
+            nLineLen = 0;
+            szTabBase[0] = '\0';
+            PushPrompt();
+            Redraw();
+            return 0;
+        }
+        if (ch == 22) { /* Ctrl+V pastes from Windows clipboard */
+            PasteClipboard(hwnd);
+            Redraw();
+            return 0;
+        }
+        szTabBase[0] = '\0';
+        nScrollOff = 0;
         if (ch == 13) {  /* Enter */
             PushLine(szLine);
             {
