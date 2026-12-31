@@ -1,0 +1,8 @@
+*.OBJ
+*.RES
+*.MAP
+*.SYM
+*.BAK
+*.TMP
+*.LOG
+OUT.TXT
