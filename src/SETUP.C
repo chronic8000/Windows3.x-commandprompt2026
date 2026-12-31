@@ -15,7 +15,6 @@
 
 static HWND hMain = NULL;
 static HWND hEditPath = NULL;
-static HWND hChkIcon = NULL;
 static HWND hChkRun = NULL;
 static HWND hBtnInstall = NULL;
 static char szSrcDir[144] = "";
@@ -154,18 +153,20 @@ static void DoInstall(HINSTANCE hInst)
         return;
     }
 
-    addIcon = (SendMessage(hChkIcon, BM_GETCHECK, 0, 0) == 1);
-    runNow  = (SendMessage(hChkRun,  BM_GETCHECK, 0, 0) == 1);
+    runNow = (SendMessage(hChkRun, BM_GETCHECK, 0, 0) == 1);
+
+    wsprintf(msg,
+        "Command Prompt 2026 was installed successfully!\n\nInstalled to: %s\n\nWould you like to create an icon for Command Prompt 2026 in Program Manager?",
+        (LPSTR)dst);
+    addIcon = (MessageBox(hMain, msg, "Create Program Manager Icon?",
+                          MB_ICONQUESTION | MB_YESNO) == IDYES);
 
     if (addIcon) {
         AddProgmanIcon(hInst, dst);
+        MessageBox(hMain,
+            "Added 'Command Prompt 2026' to Program Manager!",
+            "Setup Complete", MB_ICONINFORMATION | MB_OK);
     }
-
-    wsprintf(msg,
-        "Command Prompt 2026 was installed successfully!\n\nInstalled to: %s\n\n%s",
-        (LPSTR)dst,
-        (LPSTR)(addIcon ? "A Program Manager group 'Command Prompt 2026' has been added." : "You can run CMD26.EXE via File -> Run in Program Manager."));
-    MessageBox(hMain, msg, "Setup Complete", MB_ICONINFORMATION | MB_OK);
 
     if (runNow) {
         WinExec(dst, SW_SHOWNORMAL);
@@ -196,24 +197,18 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL,
             18, 98, 368, 24, hwnd, (HMENU)ID_PATH, hInst, NULL);
 
-        hChkIcon = CreateWindow("BUTTON",
-            "Add icon to Program Manager",
-            WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-            18, 134, 280, 20, hwnd, (HMENU)ID_CHK_ICON, hInst, NULL);
-        SendMessage(hChkIcon, BM_SETCHECK, 1, 0);
-
         hChkRun = CreateWindow("BUTTON",
             "Launch Command Prompt 2026 after setup",
             WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-            18, 158, 300, 20, hwnd, (HMENU)ID_CHK_RUN, hInst, NULL);
+            18, 138, 300, 20, hwnd, (HMENU)ID_CHK_RUN, hInst, NULL);
         SendMessage(hChkRun, BM_SETCHECK, 1, 0);
 
         hBtnInstall = CreateWindow("BUTTON", "&Install",
             WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
-            112, 194, 88, 28, hwnd, (HMENU)ID_INSTALL, hInst, NULL);
+            112, 182, 88, 28, hwnd, (HMENU)ID_INSTALL, hInst, NULL);
         CreateWindow("BUTTON", "&Cancel",
             WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-            212, 194, 88, 28, hwnd, (HMENU)ID_CANCEL, hInst, NULL);
+            212, 182, 88, 28, hwnd, (HMENU)ID_CANCEL, hInst, NULL);
         return 0;
 
     case WM_COMMAND:
