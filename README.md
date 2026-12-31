@@ -2,7 +2,7 @@
 
 A standalone, flicker-free, Windows 11-style Command Prompt (`CMD26.EXE`) and native Win16 GUI installer (`SETUP.EXE`) designed to run on **any stock Windows 3.1, Windows 3.11, or Windows for Workgroups 3.11** installation.
 
-![Command Prompt 2026 Console](screenshots/cmd26_console.png)
+![Command Prompt 2026 Stacked Consoles](screenshots/cmd26_stacked.jpg)
 
 ## Features
 
